@@ -9,8 +9,21 @@ from openai import (
     APIConnectionError,
 )
 
+from app.exceptions import (
+    LLMAuthenticationError,
+    LLMConnectionError,
+    LLMModelNotFoundError,
+    LLMProviderError,
+    LLMRateLimitError,
+    LLMTimeoutError,
+)
+
 from app.providers.base import BaseProvider
 from app.schemas import LLMResponse
+from app.validation import (
+    validate_prompt,
+    validate_temperature,
+)
 
 
 class OpenAICompatibleProvider(BaseProvider):
@@ -38,8 +51,9 @@ class OpenAICompatibleProvider(BaseProvider):
         temperature: float,
     ) -> LLMResponse:
 
-        if not isinstance(prompt, str) or not prompt.strip():
-            raise ValueError("Prompt must be a non-empty string")
+        # Input validation before external API request
+        validate_prompt(prompt)
+        validate_temperature(temperature)
 
         try:
             result = self.client.chat.completions.create(
@@ -51,15 +65,15 @@ class OpenAICompatibleProvider(BaseProvider):
             )
 
             if not result.choices:
-                raise RuntimeError(
-                    "Provider returned no response choices"
+                raise LLMProviderError(
+                    f"{self.provider_name} returned no response choices"
                 )
 
             content = result.choices[0].message.content
 
             if content is None:
-                raise RuntimeError(
-                    "Provider returned empty content"
+                raise LLMProviderError(
+                    f"{self.provider_name} returned empty content"
                 )
 
             usage = result.usage
@@ -80,32 +94,32 @@ class OpenAICompatibleProvider(BaseProvider):
             )
 
         except APITimeoutError as error:
-            raise RuntimeError(
+            raise LLMTimeoutError(
                 f"{self.provider_name} request timed out"
             ) from error
 
         except AuthenticationError as error:
-            raise RuntimeError(
+            raise LLMAuthenticationError(
                 f"{self.provider_name} authentication failed"
             ) from error
 
         except NotFoundError as error:
-            raise RuntimeError(
+            raise LLMModelNotFoundError(
                 f"{self.provider_name} model or endpoint not found"
             ) from error
 
         except RateLimitError as error:
-            raise RuntimeError(
+            raise LLMRateLimitError(
                 f"{self.provider_name} rate limit exceeded"
             ) from error
 
         except APIConnectionError as error:
-            raise RuntimeError(
+            raise LLMConnectionError(
                 f"{self.provider_name} connection failed"
             ) from error
 
         except OpenAIError as error:
-            raise RuntimeError(
+            raise LLMProviderError(
                 f"{self.provider_name} API error: {error}"
             ) from error
 

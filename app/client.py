@@ -1,16 +1,32 @@
 
-from app.config import load_settings
+from app.config import Settings, load_settings
 from app.factory import create_provider
+from app.providers.base import BaseProvider
 from app.schemas import LLMResponse
+from app.validation import validate_prompt, validate_temperature
 
 
 class LLMClient:
 
-    def __init__(self):
-        self.settings = load_settings()
-        self.provider = create_provider(self.settings)
+    def __init__(
+        self,
+        provider: BaseProvider | None = None,
+        settings: Settings | None = None,
+    ):
+        self.settings = (
+            settings if settings is not None else load_settings()
+        )
+
+        self.provider = (
+            provider
+            if provider is not None
+            else create_provider(self.settings)
+        )
 
     def generate(self, prompt: str) -> LLMResponse:
+        validate_prompt(prompt)
+        validate_temperature(self.settings.temperature)
+
         return self.provider.generate(
             prompt=prompt,
             temperature=self.settings.temperature,

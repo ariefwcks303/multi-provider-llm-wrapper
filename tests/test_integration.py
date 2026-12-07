@@ -30,7 +30,9 @@ def test_openrouter_real_api_call(monkeypatch):
 
 
 @pytest.mark.integration
-def test_groq_real_api_call():
+def test_groq_real_api_call(monkeypatch):
+
+    monkeypatch.setenv("LLM_PROVIDER", "groq")
 
     client = LLMClient()
 

@@ -1,21 +1,28 @@
+
 import pytest
 from unittest.mock import Mock
-from openai import AuthenticationError
+
 import httpx
 from openai import (
     APITimeoutError,
     AuthenticationError,
     NotFoundError,
     RateLimitError,
+    APIConnectionError,
 )
-from openai import RateLimitError
+
+from app.exceptions import (
+    LLMAuthenticationError,
+    LLMConnectionError,
+    LLMModelNotFoundError,
+    LLMProviderError,
+    LLMRateLimitError,
+    LLMTimeoutError,
+)
+
 from app.providers.openrouter import OpenRouterProvider
 from app.providers.groq import GroqProvider
-from openai import NotFoundError
-from openai import APITimeoutError
-from openai import APIConnectionError
 from app.providers.openai_compatible import OpenAICompatibleProvider
-
 
 
 def test_openrouter_provider_initialization():
@@ -45,7 +52,6 @@ def test_groq_provider_initialization():
 
 
 def test_provider_handles_authentication_error():
-
     provider = OpenRouterProvider(
         api_key="fake-key",
         model="fake-model",
@@ -56,10 +62,7 @@ def test_provider_handles_authentication_error():
         "https://openrouter.ai/api/v1/chat/completions",
     )
 
-    response = httpx.Response(
-        401,
-        request=request,
-    )
+    response = httpx.Response(401, request=request)
 
     provider.client.chat.completions.create = Mock(
         side_effect=AuthenticationError(
@@ -71,18 +74,15 @@ def test_provider_handles_authentication_error():
 
     try:
         with pytest.raises(
-            RuntimeError,
+            LLMAuthenticationError,
             match="authentication failed",
         ):
             provider.generate("Hello", 0.7)
-
     finally:
         provider.close()
 
 
-
 def test_provider_handles_rate_limit_error():
-
     provider = OpenRouterProvider(
         api_key="fake-key",
         model="fake-model",
@@ -93,10 +93,7 @@ def test_provider_handles_rate_limit_error():
         "https://openrouter.ai/api/v1/chat/completions",
     )
 
-    response = httpx.Response(
-        429,
-        request=request,
-    )
+    response = httpx.Response(429, request=request)
 
     provider.client.chat.completions.create = Mock(
         side_effect=RateLimitError(
@@ -108,19 +105,15 @@ def test_provider_handles_rate_limit_error():
 
     try:
         with pytest.raises(
-            RuntimeError,
+            LLMRateLimitError,
             match="rate limit exceeded",
         ):
             provider.generate("Hello", 0.7)
-
     finally:
         provider.close()
 
 
-
-
 def test_provider_handles_not_found_error():
-
     provider = OpenRouterProvider(
         api_key="fake-key",
         model="fake-model",
@@ -131,10 +124,7 @@ def test_provider_handles_not_found_error():
         "https://openrouter.ai/api/v1/chat/completions",
     )
 
-    response = httpx.Response(
-        404,
-        request=request,
-    )
+    response = httpx.Response(404, request=request)
 
     provider.client.chat.completions.create = Mock(
         side_effect=NotFoundError(
@@ -146,19 +136,15 @@ def test_provider_handles_not_found_error():
 
     try:
         with pytest.raises(
-            RuntimeError,
+            LLMModelNotFoundError,
             match="model or endpoint not found",
         ):
             provider.generate("Hello", 0.7)
-
     finally:
         provider.close()
 
 
-
-
 def test_provider_handles_timeout_error():
-
     provider = OpenRouterProvider(
         api_key="fake-key",
         model="fake-model",
@@ -175,18 +161,15 @@ def test_provider_handles_timeout_error():
 
     try:
         with pytest.raises(
-            RuntimeError,
+            LLMTimeoutError,
             match="request timed out",
         ):
             provider.generate("Hello", 0.7)
-
     finally:
         provider.close()
 
 
-
 def test_provider_handles_connection_error():
-
     provider = OpenRouterProvider(
         api_key="fake-key",
         model="fake-model",
@@ -203,11 +186,10 @@ def test_provider_handles_connection_error():
 
     try:
         with pytest.raises(
-            RuntimeError,
+            LLMConnectionError,
             match="connection failed",
         ):
             provider.generate("Hello", 0.7)
-
     finally:
         provider.close()
 
@@ -244,11 +226,13 @@ def test_provider_rejects_empty_prompt():
     provider.client.chat.completions.create = Mock()
 
     try:
-        with pytest.raises(ValueError, match="Prompt must be a non-empty string"):
+        with pytest.raises(
+            ValueError,
+            match="Prompt must be a non-empty string",
+        ):
             provider.generate("   ", 0.7)
 
         provider.client.chat.completions.create.assert_not_called()
-
     finally:
         provider.close()
 
@@ -268,7 +252,7 @@ def test_provider_handles_no_response_choices():
 
     try:
         with pytest.raises(
-            RuntimeError,
+            LLMProviderError,
             match="no response choices",
         ):
             provider.generate("Hello", 0.7)
@@ -293,9 +277,86 @@ def test_provider_handles_none_content():
 
     try:
         with pytest.raises(
-            RuntimeError,
+            LLMProviderError,
             match="empty content",
         ):
             provider.generate("Hello", 0.7)
+    finally:
+        provider.close()
+
+
+
+def test_provider_preserves_original_exception_cause():
+    provider = OpenRouterProvider(
+        api_key="fake-key",
+        model="fake-model",
+    )
+
+    request = httpx.Request(
+        "POST",
+        "https://openrouter.ai/api/v1/chat/completions",
+    )
+
+    response = httpx.Response(429, request=request)
+
+    original_error = RateLimitError(
+        message="Rate limit exceeded",
+        response=response,
+        body={"error": "Rate limit exceeded"},
+    )
+
+    provider.client.chat.completions.create = Mock(
+        side_effect=original_error
+    )
+
+    try:
+        with pytest.raises(LLMRateLimitError) as exc_info:
+            provider.generate("Hello", 0.7)
+
+        assert exc_info.value.__cause__ is original_error
+
+    finally:
+        provider.close()
+
+
+
+
+def test_provider_rejects_invalid_prompt():
+
+    provider = OpenRouterProvider(
+        api_key="fake-key",
+        model="fake-model",
+    )
+
+    provider.client.chat.completions.create = Mock()
+
+    try:
+        with pytest.raises(ValueError):
+            provider.generate(123, 0.7)
+
+        provider.client.chat.completions.create.assert_not_called()
+
+    finally:
+        provider.close()
+
+
+def test_provider_rejects_invalid_temperature():
+
+    provider = OpenRouterProvider(
+        api_key="fake-key",
+        model="fake-model",
+    )
+
+    provider.client.chat.completions.create = Mock()
+
+    try:
+        with pytest.raises(
+            ValueError,
+            match="Temperature must be a number between 0 and 2",
+        ):
+            provider.generate("Hello", 3.0)
+
+        provider.client.chat.completions.create.assert_not_called()
+
     finally:
         provider.close()

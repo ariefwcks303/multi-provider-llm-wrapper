@@ -3,6 +3,9 @@ from unittest.mock import MagicMock, patch
 
 from app.client import LLMClient
 from app.schemas import LLMResponse
+from app.config import Settings
+import pytest
+
 
 
 @patch("app.client.create_provider")
@@ -35,3 +38,124 @@ def test_llm_client_generate(mock_load_settings, mock_create_provider):
 
     assert response.content == "Hello from mock LLM"
     assert response.provider == "openrouter"
+
+
+def test_llm_client_uses_injected_provider():
+
+    test_settings = Settings(
+        provider="openrouter",
+        api_key="test-key",
+        model="test-model",
+        temperature=0.5,
+    )
+
+    mock_provider = MagicMock()
+
+    with patch("app.client.create_provider") as mock_factory:
+        with patch("app.client.load_settings") as mock_settings:
+
+            client = LLMClient(
+                provider=mock_provider,
+                settings=test_settings,
+            )
+
+    assert client.provider is mock_provider
+    assert client.settings is test_settings
+
+    mock_factory.assert_not_called()
+    mock_settings.assert_not_called()
+
+def test_llm_client_generate_with_injected_dependencies():
+
+    test_settings = Settings(
+        provider="groq",
+        api_key="test-key",
+        model="test-model",
+        temperature=0.3,
+    )
+
+    expected_response = LLMResponse(
+        content="Response from injected provider",
+        provider="groq",
+        model="test-model",
+    )
+
+    mock_provider = MagicMock()
+    mock_provider.generate.return_value = expected_response
+
+    client = LLMClient(
+        provider=mock_provider,
+        settings=test_settings,
+    )
+
+    response = client.generate("Test DI")
+
+    mock_provider.generate.assert_called_once_with(
+        prompt="Test DI",
+        temperature=0.3,
+    )
+
+    assert response is expected_response
+
+def test_llm_client_close():
+
+    test_settings = Settings(
+        provider="openrouter",
+        api_key="test-key",
+        model="test-model",
+        temperature=0.7,
+    )
+
+    mock_provider = MagicMock()
+
+    client = LLMClient(
+        provider=mock_provider,
+        settings=test_settings,
+    )
+
+    client.close()
+
+    mock_provider.close.assert_called_once()
+
+def test_llm_client_rejects_invalid_prompt():
+
+    test_settings = Settings(
+        provider="openrouter",
+        api_key="test-key",
+        model="test-model",
+        temperature=0.7,
+    )
+
+    mock_provider = MagicMock()
+
+    client = LLMClient(
+        provider=mock_provider,
+        settings=test_settings,
+    )
+
+    with pytest.raises(ValueError):
+        client.generate("   ")
+
+    mock_provider.generate.assert_not_called()
+
+
+def test_llm_client_rejects_invalid_temperature():
+
+    test_settings = Settings(
+        provider="openrouter",
+        api_key="test-key",
+        model="test-model",
+        temperature=3.0,
+    )
+
+    mock_provider = MagicMock()
+
+    client = LLMClient(
+        provider=mock_provider,
+        settings=test_settings,
+    )
+
+    with pytest.raises(ValueError):
+        client.generate("Hello")
+
+    mock_provider.generate.assert_not_called()
