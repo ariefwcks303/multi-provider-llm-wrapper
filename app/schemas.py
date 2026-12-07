@@ -1,5 +1,10 @@
 from dataclasses import dataclass
-from typing import Optional
+from typing import Optional, TypedDict, Literal
+
+class ChatMessage(TypedDict):
+    role: Literal["system", "user", "assistant"]
+    content: str
+
 
 
 @dataclass

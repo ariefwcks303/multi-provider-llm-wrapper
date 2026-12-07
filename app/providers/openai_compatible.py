@@ -19,9 +19,9 @@ from app.exceptions import (
 )
 
 from app.providers.base import BaseProvider
-from app.schemas import LLMResponse
+from app.schemas import LLMResponse, ChatMessage
 from app.validation import (
-    validate_prompt,
+    validate_messages,
     validate_temperature,
 )
 
@@ -45,22 +45,20 @@ class OpenAICompatibleProvider(BaseProvider):
         self.model = model
         self.provider_name = provider_name
 
-    def generate(
+    def chat(
         self,
-        prompt: str,
+        messages: list[ChatMessage],
         temperature: float,
     ) -> LLMResponse:
 
         # Input validation before external API request
-        validate_prompt(prompt)
+        validate_messages(messages)
         validate_temperature(temperature)
 
         try:
             result = self.client.chat.completions.create(
                 model=self.model,
-                messages=[
-                    {"role": "user", "content": prompt}
-                ],
+                messages=messages,
                 temperature=temperature,
             )
 

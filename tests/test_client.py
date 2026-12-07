@@ -159,3 +159,122 @@ def test_llm_client_rejects_invalid_temperature():
         client.generate("Hello")
 
     mock_provider.generate.assert_not_called()
+
+
+
+
+def test_llm_client_chat():
+
+    test_settings = Settings(
+        provider="openrouter",
+        api_key="test-key",
+        model="test-model",
+        temperature=0.7,
+    )
+
+    messages = [
+        {"role": "system", "content": "You are an AI engineer."},
+        {"role": "user", "content": "Explain RAG."},
+    ]
+
+    expected_response = LLMResponse(
+        content="RAG combines retrieval and generation.",
+        provider="openrouter",
+        model="test-model",
+    )
+
+    mock_provider = MagicMock()
+    mock_provider.chat.return_value = expected_response
+
+    client = LLMClient(
+        provider=mock_provider,
+        settings=test_settings,
+    )
+
+    response = client.chat(messages)
+
+    mock_provider.chat.assert_called_once_with(
+        messages=messages,
+        temperature=0.7,
+    )
+
+    assert response is expected_response
+
+
+def test_llm_client_chat_with_multiple_messages():
+
+    test_settings = Settings(
+        provider="groq",
+        api_key="test-key",
+        model="test-model",
+        temperature=0.5,
+    )
+
+    messages = [
+        {"role": "system", "content": "You are helpful."},
+        {"role": "user", "content": "What is RAG?"},
+        {"role": "assistant", "content": "RAG is Retrieval-Augmented Generation."},
+        {"role": "user", "content": "Give me an example."},
+    ]
+
+    mock_provider = MagicMock()
+
+    client = LLMClient(
+        provider=mock_provider,
+        settings=test_settings,
+    )
+
+    client.chat(messages)
+
+    mock_provider.chat.assert_called_once_with(
+        messages=messages,
+        temperature=0.5,
+    )
+
+
+def test_llm_client_chat_rejects_invalid_messages():
+
+    test_settings = Settings(
+        provider="openrouter",
+        api_key="test-key",
+        model="test-model",
+        temperature=0.7,
+    )
+
+    mock_provider = MagicMock()
+
+    client = LLMClient(
+        provider=mock_provider,
+        settings=test_settings,
+    )
+
+    with pytest.raises(ValueError):
+        client.chat([])
+
+    mock_provider.chat.assert_not_called()
+
+
+def test_llm_client_chat_rejects_invalid_temperature():
+
+    test_settings = Settings(
+        provider="openrouter",
+        api_key="test-key",
+        model="test-model",
+        temperature=3.0,
+    )
+
+    mock_provider = MagicMock()
+
+    client = LLMClient(
+        provider=mock_provider,
+        settings=test_settings,
+    )
+
+    messages = [
+        {"role": "user", "content": "Hello"}
+    ]
+
+    with pytest.raises(ValueError):
+        client.chat(messages)
+
+    mock_provider.chat.assert_not_called()

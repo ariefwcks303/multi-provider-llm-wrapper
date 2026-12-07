@@ -2,8 +2,12 @@
 from app.config import Settings, load_settings
 from app.factory import create_provider
 from app.providers.base import BaseProvider
-from app.schemas import LLMResponse
-from app.validation import validate_prompt, validate_temperature
+from app.schemas import LLMResponse, ChatMessage
+from app.validation import (
+    validate_prompt,
+    validate_temperature,
+    validate_messages,
+)
 
 
 class LLMClient:
@@ -29,6 +33,19 @@ class LLMClient:
 
         return self.provider.generate(
             prompt=prompt,
+            temperature=self.settings.temperature,
+        )
+
+    def chat(
+        self,
+        messages: list[ChatMessage],
+    ) -> LLMResponse:
+
+        validate_messages(messages)
+        validate_temperature(self.settings.temperature)
+
+        return self.provider.chat(
+            messages=messages,
             temperature=self.settings.temperature,
         )
 
