@@ -33,6 +33,9 @@ from app.schemas import LLMResponse, ChatMessage
 from app.validation import (
     validate_messages,
     validate_temperature,
+    validate_top_p,
+    validate_top_k,
+    validate_max_tokens,
     validate_json_schema,
     validate_schema_name,
 )
@@ -61,16 +64,45 @@ class OpenAICompatibleProvider(BaseProvider):
         self,
         messages: list[ChatMessage],
         temperature: float,
+        *,
+        top_p: float | None = None,
+        top_k: int | None = None,
+        max_tokens: int | None = None,
     ) -> LLMResponse:
 
         validate_messages(messages)
         validate_temperature(temperature)
 
+        if top_p is not None:
+            validate_top_p(top_p)
+
+        if top_k is not None:
+            validate_top_k(top_k)
+
+        if max_tokens is not None:
+            validate_max_tokens(max_tokens)
+
+        request_params = {
+            "model": self.model,
+            "messages": messages,
+            "temperature": temperature,
+        }
+
+        if top_p is not None:
+            request_params["top_p"] = top_p
+
+        if max_tokens is not None:
+            request_params["max_tokens"] = max_tokens
+
+        if top_k is not None:
+            request_params["extra_body"] = {
+                "top_k": top_k,
+            }
+
+
         try:
             result = self.client.chat.completions.create(
-                model=self.model,
-                messages=messages,
-                temperature=temperature,
+                **request_params
             )
 
             if not result.choices:
@@ -136,6 +168,10 @@ class OpenAICompatibleProvider(BaseProvider):
         json_schema: dict,
         schema_name: str,
         temperature: float,
+        *,
+        top_p: float | None = None,
+        top_k: int | None = None,
+        max_tokens: int | None = None,
     ) -> LLMResponse:
 
         # 1. Validate input
@@ -144,13 +180,22 @@ class OpenAICompatibleProvider(BaseProvider):
         validate_json_schema(json_schema)
         validate_schema_name(schema_name)
 
+        if top_p is not None:
+            validate_top_p(top_p)
+
+        if top_k is not None:
+            validate_top_k(top_k)
+
+        if max_tokens is not None:
+            validate_max_tokens(max_tokens)
+
         try:
-            # 2. Request structured output
-            result = self.client.chat.completions.create(
-                model=self.model,
-                messages=messages,
-                temperature=temperature,
-                response_format={
+            # 2. Build request parameters
+            response_params = {
+                "model": self.model,
+                "messages": messages,
+                "temperature": temperature,
+                "response_format": {
                     "type": "json_schema",
                     "json_schema": {
                         "name": schema_name,
@@ -158,9 +203,22 @@ class OpenAICompatibleProvider(BaseProvider):
                         "schema": json_schema,
                     },
                 },
-            )
+            }
 
-            # 3. Validate provider response
+            if top_p is not None:
+                response_params["top_p"] = top_p
+
+            if top_k is not None:
+                response_params["extra_body"] = {"top_k": top_k,}
+
+            if max_tokens is not None:
+                response_params["max_tokens"] = max_tokens
+
+
+            # 3. Send Sturctured output request
+            result = self.client.chat.completions.create(**response_params)
+
+            # 4. Validate provider response
             if not result.choices:
                 raise LLMProviderError(
                     f"{self.provider_name} returned no response choices"
@@ -169,13 +227,16 @@ class OpenAICompatibleProvider(BaseProvider):
             choice = result.choices[0]
             message = choice.message
 
-            # 4. Handle model refusal
+
+
+
+            # 5. Handle model refusal
             if message.refusal:
                 raise LLMRefusalError(
                     f"Model refused structured output: {message.refusal}"
                 )
 
-            # 5. Handle generation termination
+            # 6. Handle generation termination
             if choice.finish_reason == "length":
                 raise LLMIncompleteResponseError(
                     "Structured output generation was incomplete"
@@ -191,7 +252,7 @@ class OpenAICompatibleProvider(BaseProvider):
                     f"Unexpected generation finish reason: {choice.finish_reason}"
                 )
 
-            # 6. Extract content
+            # 7. Extract content
             content = message.content
 
             if not content:
@@ -199,7 +260,7 @@ class OpenAICompatibleProvider(BaseProvider):
                     "Structured output content is empty"
                 )
 
-            # 7. Parse JSON
+            # 8. Parse JSON
             try:
                 parsed_content = json.loads(content)
             except json.JSONDecodeError as error:
@@ -207,7 +268,7 @@ class OpenAICompatibleProvider(BaseProvider):
                     "Provider returned invalid JSON"
                 ) from error
 
-            # 8. Validate JSON against schema
+            # 9. Validate JSON against schema
             try:
                 Draft202012Validator(json_schema).validate(parsed_content)
             except ValidationError as error:
@@ -216,7 +277,7 @@ class OpenAICompatibleProvider(BaseProvider):
                     f"{error.message}"
                 ) from error
 
-            # 9. Build standardized response
+            # 10. Build standardized response
             return LLMResponse(
                 content=content,
                 provider=self.provider_name,
@@ -266,21 +327,48 @@ class OpenAICompatibleProvider(BaseProvider):
         self,
         messages: list[ChatMessage],
         temperature: float,
+        *,
+        top_p: float | None = None,
+        top_k: int | None = None,
+        max_tokens: int | None = None,
     ) -> Iterator[str]:
 
+        # 1. Validate input parameters
         validate_messages(messages)
         validate_temperature(temperature)
+
+        if top_p is not None:
+            validate_top_p(top_p)
+
+        if top_k is not None:
+            validate_top_k(top_k)
+
+        if max_tokens is not None:
+            validate_max_tokens(max_tokens)
 
         response_stream = None
 
         try:
+            # Build request parameters
+            request_params = {
+                "model": self.model,
+                "messages": messages,
+                "temperature": temperature,
+                "stream": True,
+            }
+            if top_p is not None:
+                request_params["top_p"] = top_p
+            if top_k is not None:
+                request_params["extra_body"] = {"top_k": top_k}
+            if max_tokens is not None:
+                request_params["max_tokens"] = max_tokens
+
+            # Request streaming response from provider
             response_stream = self.client.chat.completions.create(
-                model=self.model,
-                messages=messages,
-                temperature=temperature,
-                stream=True,
+                **request_params
             )
 
+            # 4. Process streaming chunks
             for chunk in response_stream:
                 if not chunk.choices:
                     continue

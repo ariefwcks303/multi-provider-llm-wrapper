@@ -1,3 +1,4 @@
+from typing import Iterator
 
 from app.config import Settings, load_settings
 from app.factory import create_provider
@@ -9,6 +10,9 @@ from app.validation import (
     validate_messages,
     validate_json_schema,
     validate_schema_name,
+    validate_top_p,
+    validate_top_k,
+    validate_max_tokens,
 )
 
 
@@ -29,26 +33,88 @@ class LLMClient:
             else create_provider(self.settings)
         )
 
-    def generate(self, prompt: str) -> LLMResponse:
+    def _resolve_generation_parameters(
+        self,
+        temperature: float | None = None,
+        top_p: float | None = None,
+        top_k: int | None = None,
+        max_tokens: int | None = None,
+    ) -> tuple[float, dict]:
+
+        resolved_temperature = (
+            temperature
+            if temperature is not None
+            else self.settings.temperature
+        )
+
+        validate_temperature(resolved_temperature)
+
+        generation_params = {}
+
+        if top_p is not None:
+            validate_top_p(top_p)
+            generation_params["top_p"] = top_p
+
+        if top_k is not None:
+            validate_top_k(top_k)
+            generation_params["top_k"] = top_k
+
+        if max_tokens is not None:
+            validate_max_tokens(max_tokens)
+            generation_params["max_tokens"] = max_tokens
+
+        return resolved_temperature, generation_params
+
+    def generate(
+        self,
+        prompt: str,
+        *,
+        temperature: float | None = None,
+        top_p: float | None = None,
+        top_k: int | None = None,
+        max_tokens: int | None = None,
+    ) -> LLMResponse:
+
         validate_prompt(prompt)
-        validate_temperature(self.settings.temperature)
+        temperature, generation_params = (
+            self._resolve_generation_parameters(
+                temperature=temperature,
+                top_p=top_p,
+                top_k=top_k,
+                max_tokens=max_tokens,
+            )
+        )
 
         return self.provider.generate(
             prompt=prompt,
-            temperature=self.settings.temperature,
+            temperature=temperature,
+            **generation_params,
         )
 
     def chat(
         self,
         messages: list[ChatMessage],
+        *,
+        temperature: float | None = None,
+        top_p: float | None = None,
+        top_k: int | None = None,
+        max_tokens: int | None = None,
     ) -> LLMResponse:
 
         validate_messages(messages)
-        validate_temperature(self.settings.temperature)
+        temperature, generation_params = (
+            self._resolve_generation_parameters(
+                temperature=temperature,
+                top_p=top_p,
+                top_k=top_k,
+                max_tokens=max_tokens,
+            )
+        )
 
         return self.provider.chat(
             messages=messages,
-            temperature=self.settings.temperature,
+            temperature=temperature,
+            **generation_params,
         )
 
     def structured(
@@ -56,18 +122,59 @@ class LLMClient:
         messages: list[ChatMessage],
         json_schema: dict,
         schema_name: str,
+        *,
+        temperature: float | None = None,
+        top_p: float | None = None,
+        top_k: int | None = None,
+        max_tokens: int | None = None,
     ) -> LLMResponse:
 
         validate_messages(messages)
-        validate_temperature(self.settings.temperature)
         validate_json_schema(json_schema)
         validate_schema_name(schema_name)
+
+        temperature, generation_params = (
+            self._resolve_generation_parameters(
+                temperature=temperature,
+                top_p=top_p,
+                top_k=top_k,
+                max_tokens=max_tokens,
+            )
+        )
 
         return self.provider.structured(
             messages=messages,
             json_schema=json_schema,
             schema_name=schema_name,
-            temperature=self.settings.temperature,
+            temperature=temperature,
+            **generation_params,
+        )
+
+    def stream(
+        self,
+        messages: list[ChatMessage],
+        *,
+        temperature: float | None = None,
+        top_p: float | None = None,
+        top_k: int | None = None,
+        max_tokens: int | None = None,
+    ) -> Iterator[str]:
+
+        validate_messages(messages)
+
+        temperature, generation_params = (
+            self._resolve_generation_parameters(
+                temperature=temperature,
+                top_p=top_p,
+                top_k=top_k,
+                max_tokens=max_tokens,
+            )
+        )
+
+        return self.provider.stream(
+            messages=messages,
+            temperature=temperature,
+            **generation_params,
         )
 
     def close(self):

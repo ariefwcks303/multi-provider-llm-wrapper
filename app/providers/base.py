@@ -12,7 +12,11 @@ class BaseProvider(ABC):
     def chat(
         self,
         messages: list[ChatMessage],
-        temperature: float
+        temperature: float,
+        *,
+        top_p: float | None = None,
+        top_k: int | None = None,
+        max_tokens: int | None = None,
     ) -> LLMResponse:
         pass
 
@@ -22,7 +26,11 @@ class BaseProvider(ABC):
         messages: list[ChatMessage],
         json_schema: dict,
         schema_name: str,
-        temperature: float
+        temperature: float,
+        *,
+        top_p: float | None = None,
+        top_k: int | None = None,
+        max_tokens: int | None = None,
     ) -> LLMResponse:
         pass
 
@@ -30,14 +38,22 @@ class BaseProvider(ABC):
     def stream(
         self,
         messages: list[ChatMessage],
-        temperature: float
+        temperature: float,
+        *,
+        top_p: float | None = None,
+        top_k: int | None = None,
+        max_tokens: int | None = None,
     ) -> Iterator[str]:
         pass
 
     def generate(
         self,
         prompt: str,
-        temperature: float
+        temperature: float,
+        *,
+        top_p: float | None = None,
+        top_k: int | None = None,
+        max_tokens: int | None = None,
     ) -> LLMResponse:
 
         validate_prompt(prompt)
@@ -50,6 +66,9 @@ class BaseProvider(ABC):
                 }
             ],
             temperature=temperature,
+            top_p=top_p,
+            top_k=top_k,
+            max_tokens=max_tokens,
         )
 
     @abstractmethod

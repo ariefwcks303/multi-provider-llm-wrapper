@@ -360,3 +360,230 @@ def test_provider_rejects_invalid_temperature():
 
     finally:
         provider.close()
+
+
+
+def test_provider_forwards_generation_parameters():
+
+    provider = OpenRouterProvider(
+        api_key="fake-key",
+        model="fake-model",
+    )
+
+    mock_result = Mock()
+    mock_result.choices = [
+        Mock(message=Mock(content="Hello from mock"))
+    ]
+    mock_result.usage = None
+
+    mock_create = Mock(return_value=mock_result)
+    provider.client.chat.completions.create = mock_create
+
+    try:
+        response = provider.chat(
+            messages=[
+                {"role": "user", "content": "Hello"}
+            ],
+            temperature=0.5,
+            top_p=0.9,
+            top_k=40,
+            max_tokens=500,
+        )
+
+        mock_create.assert_called_once_with(
+            model="fake-model",
+            messages=[
+                {"role": "user", "content": "Hello"}
+            ],
+            temperature=0.5,
+            top_p=0.9,
+            max_tokens=500,
+            extra_body={"top_k": 40},
+        )
+
+        assert response.content == "Hello from mock"
+
+    finally:
+        provider.close()
+
+
+def test_provider_omits_optional_generation_parameters():
+
+    provider = OpenRouterProvider(
+        api_key="fake-key",
+        model="fake-model",
+    )
+
+    mock_result = Mock()
+    mock_result.choices = [
+        Mock(message=Mock(content="Default parameters"))
+    ]
+    mock_result.usage = None
+
+    mock_create = Mock(return_value=mock_result)
+    provider.client.chat.completions.create = mock_create
+
+    try:
+        provider.chat(
+            messages=[
+                {"role": "user", "content": "Hello"}
+            ],
+            temperature=0.7,
+        )
+
+        mock_create.assert_called_once_with(
+            model="fake-model",
+            messages=[
+                {"role": "user", "content": "Hello"}
+            ],
+            temperature=0.7,
+        )
+
+    finally:
+        provider.close()
+
+
+@pytest.mark.parametrize(
+    "parameter",
+    [
+        {"top_p": 0},
+        {"top_p": 1.1},
+        {"top_k": 0},
+        {"top_k": 1.5},
+        {"max_tokens": 0},
+        {"max_tokens": 1.5},
+    ],
+)
+def test_provider_rejects_invalid_generation_parameters(parameter):
+
+    provider = OpenRouterProvider(
+        api_key="fake-key",
+        model="fake-model",
+    )
+
+    mock_create = Mock()
+    provider.client.chat.completions.create = mock_create
+
+    try:
+        with pytest.raises(ValueError):
+            provider.chat(
+                messages=[
+                    {"role": "user", "content": "Hello"}
+                ],
+                temperature=0.7,
+                **parameter,
+            )
+
+        mock_create.assert_not_called()
+
+    finally:
+        provider.close()
+
+
+def test_provider_structured_forwards_generation_parameters():
+    provider = OpenRouterProvider(
+        api_key="fake-key",
+        model="fake-model",
+    )
+
+    mock_message = Mock()
+    mock_message.content = '{"answer": "Hello"}'
+    mock_message.refusal = None
+
+    mock_choice = Mock()
+    mock_choice.message = mock_message
+    mock_choice.finish_reason = "stop"
+
+    mock_result = Mock()
+    mock_result.choices = [mock_choice]
+    mock_result.usage = None
+
+    mock_create = Mock(return_value=mock_result)
+    provider.client.chat.completions.create = mock_create
+
+    schema = {
+        "type": "object",
+        "properties": {
+            "answer": {"type": "string"},
+        },
+        "required": ["answer"],
+        "additionalProperties": False,
+    }
+
+    try:
+        response = provider.structured(
+            messages=[
+                {"role": "user", "content": "Say hello"}
+            ],
+            json_schema=schema,
+            schema_name="hello_response",
+            temperature=0.3,
+            top_p=0.9,
+            top_k=40,
+            max_tokens=500,
+        )
+
+        kwargs = mock_create.call_args.kwargs
+
+        assert kwargs["temperature"] == 0.3
+        assert kwargs["top_p"] == 0.9
+        assert kwargs["max_tokens"] == 500
+        assert kwargs["extra_body"] == {"top_k": 40}
+
+        # Pastikan JSON Schema response format tetap dipertahankan.
+        assert kwargs["response_format"]["type"] == "json_schema"
+        assert (
+            kwargs["response_format"]["json_schema"]["name"]
+            == "hello_response"
+        )
+
+        assert response.content == '{"answer": "Hello"}'
+
+    finally:
+        provider.close()
+
+
+def test_provider_stream_forwards_generation_parameters():
+    provider = OpenRouterProvider(
+        api_key="fake-key",
+        model="fake-model",
+    )
+
+    chunks = [
+        Mock(choices=[Mock(delta=Mock(content="Hello"))]),
+        Mock(choices=[Mock(delta=Mock(content=" world"))]),
+    ]
+
+    mock_stream = Mock()
+    mock_stream.__iter__ = Mock(return_value=iter(chunks))
+    mock_stream.close = Mock()
+
+    mock_create = Mock(return_value=mock_stream)
+    provider.client.chat.completions.create = mock_create
+
+    try:
+        result = list(
+            provider.stream(
+                messages=[
+                    {"role": "user", "content": "Say hello"}
+                ],
+                temperature=0.3,
+                top_p=0.9,
+                top_k=40,
+                max_tokens=500,
+            )
+        )
+
+        kwargs = mock_create.call_args.kwargs
+
+        assert kwargs["temperature"] == 0.3
+        assert kwargs["top_p"] == 0.9
+        assert kwargs["max_tokens"] == 500
+        assert kwargs["extra_body"] == {"top_k": 40}
+        assert kwargs["stream"] is True
+
+        assert result == ["Hello", " world"]
+        mock_stream.close.assert_called_once()
+
+    finally:
+        provider.close()

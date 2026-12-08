@@ -1,6 +1,4 @@
 import pytest
-from app.validation import validate_messages
-
 
 from app.validation import (
     validate_prompt,
@@ -8,6 +6,9 @@ from app.validation import (
     validate_messages,
     validate_json_schema,
     validate_schema_name,
+    validate_top_p,
+    validate_top_k,
+    validate_max_tokens,
 )
 
 @pytest.mark.parametrize(
@@ -66,6 +67,55 @@ def test_validate_temperature_rejects_invalid_input(temperature):
         validate_temperature(temperature)
 
 
+@pytest.mark.parametrize(
+    "top_p",
+    [0.01, 0.5, 0.9, 1],
+)
+def test_validate_top_p_accepts_valid_input(top_p):
+    validate_top_p(top_p)
+
+
+@pytest.mark.parametrize(
+    "top_p",
+    [0, -0.1, 1.1, "0.9", None, True, False],
+)
+def test_validate_top_p_rejects_invalid_input(top_p):
+    with pytest.raises(ValueError):
+        validate_top_p(top_p)
+
+
+@pytest.mark.parametrize(
+    "top_k",
+    [1, 10, 40, 100],
+)
+def test_validate_top_k_accepts_valid_input(top_k):
+    validate_top_k(top_k)
+
+
+@pytest.mark.parametrize(
+    "top_k",
+    [0, -1, 1.5, "40", None, True, False],
+)
+def test_validate_top_k_rejects_invalid_input(top_k):
+    with pytest.raises(ValueError):
+        validate_top_k(top_k)
+
+
+@pytest.mark.parametrize(
+    "max_tokens",
+    [1, 100, 500, 4000],
+)
+def test_validate_max_tokens_accepts_valid_input(max_tokens):
+    validate_max_tokens(max_tokens)
+
+
+@pytest.mark.parametrize(
+    "max_tokens",
+    [0, -1, 1.5, "500", None, True, False],
+)
+def test_validate_max_tokens_rejects_invalid_input(max_tokens):
+    with pytest.raises(ValueError):
+        validate_max_tokens(max_tokens)
 
 
 def test_validate_messages_success():

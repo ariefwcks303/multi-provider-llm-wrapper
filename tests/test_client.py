@@ -412,3 +412,226 @@ def test_llm_client_structured_rejects_invalid_temperature():
         )
 
     mock_provider.structured.assert_not_called()
+
+
+
+
+def test_llm_client_generate_with_generation_parameters():
+
+    test_settings = Settings(
+        provider="groq",
+        api_key="test-key",
+        model="test-model",
+        temperature=0.7,
+    )
+
+    mock_provider = MagicMock()
+
+    client = LLMClient(
+        provider=mock_provider,
+        settings=test_settings,
+    )
+
+    client.generate(
+        "Explain RAG",
+        temperature=0.3,
+        top_p=0.9,
+        top_k=40,
+        max_tokens=500,
+    )
+
+    mock_provider.generate.assert_called_once_with(
+        prompt="Explain RAG",
+        temperature=0.3,
+        top_p=0.9,
+        top_k=40,
+        max_tokens=500,
+    )
+
+
+def test_llm_client_generate_uses_default_temperature():
+
+    test_settings = Settings(
+        provider="groq",
+        api_key="test-key",
+        model="test-model",
+        temperature=0.4,
+    )
+
+    mock_provider = MagicMock()
+
+    client = LLMClient(
+        provider=mock_provider,
+        settings=test_settings,
+    )
+
+    client.generate("Explain RAG")
+
+    mock_provider.generate.assert_called_once_with(
+        prompt="Explain RAG",
+        temperature=0.4,
+    )
+
+
+def test_llm_client_chat_with_generation_parameters():
+
+    test_settings = Settings(
+        provider="groq",
+        api_key="test-key",
+        model="test-model",
+        temperature=0.7,
+    )
+
+    messages = [
+        {"role": "user", "content": "Explain RAG."}
+    ]
+
+    mock_provider = MagicMock()
+
+    client = LLMClient(
+        provider=mock_provider,
+        settings=test_settings,
+    )
+
+    client.chat(
+        messages,
+        temperature=0.5,
+        top_p=0.95,
+        top_k=50,
+        max_tokens=300,
+    )
+
+    mock_provider.chat.assert_called_once_with(
+        messages=messages,
+        temperature=0.5,
+        top_p=0.95,
+        top_k=50,
+        max_tokens=300,
+    )
+
+
+def test_llm_client_structured_with_generation_parameters():
+
+    test_settings = Settings(
+        provider="groq",
+        api_key="test-key",
+        model="test-model",
+        temperature=0.7,
+    )
+
+    messages = [
+        {"role": "user", "content": "Generate a profile."}
+    ]
+
+    json_schema = {
+        "type": "object",
+        "properties": {
+            "name": {"type": "string"},
+        },
+        "required": ["name"],
+        "additionalProperties": False,
+    }
+
+    mock_provider = MagicMock()
+
+    client = LLMClient(
+        provider=mock_provider,
+        settings=test_settings,
+    )
+
+    client.structured(
+        messages=messages,
+        json_schema=json_schema,
+        schema_name="user_profile",
+        temperature=0.2,
+        top_p=0.9,
+        max_tokens=200,
+    )
+
+    mock_provider.structured.assert_called_once_with(
+        messages=messages,
+        json_schema=json_schema,
+        schema_name="user_profile",
+        temperature=0.2,
+        top_p=0.9,
+        max_tokens=200,
+    )
+
+
+def test_llm_client_stream_with_generation_parameters():
+
+    test_settings = Settings(
+        provider="groq",
+        api_key="test-key",
+        model="test-model",
+        temperature=0.7,
+    )
+
+    messages = [
+        {"role": "user", "content": "Explain streaming."}
+    ]
+
+    mock_provider = MagicMock()
+    mock_provider.stream.return_value = iter(["Hello", " world"])
+
+    client = LLMClient(
+        provider=mock_provider,
+        settings=test_settings,
+    )
+
+    chunks = list(
+        client.stream(
+            messages,
+            temperature=0.4,
+            top_p=0.9,
+            max_tokens=250,
+        )
+    )
+
+    mock_provider.stream.assert_called_once_with(
+        messages=messages,
+        temperature=0.4,
+        top_p=0.9,
+        max_tokens=250,
+    )
+
+    assert chunks == ["Hello", " world"]
+
+
+@pytest.mark.parametrize(
+    "invalid_parameters",
+    [
+        {"top_p": 0},
+        {"top_p": 1.1},
+        {"top_k": 0},
+        {"top_k": 1.5},
+        {"max_tokens": 0},
+        {"max_tokens": 1.5},
+        {"temperature": 3.0},
+    ],
+)
+def test_llm_client_rejects_invalid_generation_parameters(
+    invalid_parameters,
+):
+
+    test_settings = Settings(
+        provider="groq",
+        api_key="test-key",
+        model="test-model",
+        temperature=0.7,
+    )
+
+    mock_provider = MagicMock()
+
+    client = LLMClient(
+        provider=mock_provider,
+        settings=test_settings,
+    )
+
+    with pytest.raises(ValueError):
+        client.generate(
+            "Test generation parameters",
+            **invalid_parameters,
+        )
+
+    mock_provider.generate.assert_not_called()

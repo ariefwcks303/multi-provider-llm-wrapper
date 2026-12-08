@@ -18,6 +18,38 @@ def validate_temperature(temperature: float) -> None:
         )
 
 
+def validate_top_p(top_p: float) -> None:
+    if (
+        isinstance(top_p, bool)
+        or not isinstance(top_p, (int, float))
+        or not 0 < top_p <= 1
+    ):
+        raise ValueError(
+            "Top-p must be a number greater than 0 and at most 1"
+        )
+
+
+def validate_top_k(top_k: int) -> None:
+    if (
+        isinstance(top_k, bool)
+        or not isinstance(top_k, int)
+        or top_k < 1
+    ):
+        raise ValueError(
+            "Top-k must be a positive integer"
+        )
+
+
+def validate_max_tokens(max_tokens: int) -> None:
+    if (
+        isinstance(max_tokens, bool)
+        or not isinstance(max_tokens, int)
+        or max_tokens < 1
+    ):
+        raise ValueError(
+            "Max tokens must be a positive integer"
+        )
+
 
 def validate_messages(messages: list[ChatMessage]) -> None:
 
