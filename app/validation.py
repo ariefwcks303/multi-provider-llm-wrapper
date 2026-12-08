@@ -1,5 +1,6 @@
 from app.schemas import ChatMessage
-
+from jsonschema import Draft202012Validator
+from jsonschema.exceptions import SchemaError
 
 def validate_prompt(prompt: str) -> None:
     if not isinstance(prompt, str) or not prompt.strip():
@@ -44,3 +45,39 @@ def validate_messages(messages: list[ChatMessage]) -> None:
             raise ValueError(
                 f"Content at index {index} must be a non-empty string"
             )
+
+def validate_json_schema(json_schema: dict) -> None:
+    """
+    Validate JSON Schema syntax against Draft 2020-12.
+
+    Note:
+        This validates standard JSON Schema correctness.
+        It does not guarantee compatibility with every
+        provider's Structured Outputs implementation.
+    """
+
+    if not isinstance(json_schema, dict):
+        raise ValueError("JSON Schema must be a dictionary")
+
+    try:
+        Draft202012Validator.check_schema(json_schema)
+
+    except SchemaError as error:
+        raise ValueError(
+            f"Invalid JSON Schema: {error.message}"
+        ) from error
+
+def validate_schema_name(schema_name: str) -> None:
+
+    if (
+        not isinstance(schema_name, str)
+        or not schema_name.strip()
+    ):
+        raise ValueError(
+            "Schema name must be a non-empty string"
+        )
+
+    if len(schema_name) > 64:
+        raise ValueError(
+            "Schema name must not exceed 64 characters"
+        )

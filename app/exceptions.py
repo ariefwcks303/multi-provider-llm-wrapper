@@ -25,3 +25,22 @@ class LLMModelNotFoundError(LLMWrapperError):
 
 class LLMProviderError(LLMWrapperError):
     """Raised when a provider returns an unexpected error."""
+
+
+
+class LLMStructuredOutputError(LLMWrapperError):
+    """Base exception for structured output errors."""
+
+
+class LLMRefusalError(LLMStructuredOutputError):
+    """Raised when the model refuses a structured output request."""
+
+class LLMContentFilterError(LLMStructuredOutputError):
+    """Raised when structured output is blocked by a content filter."""
+
+class LLMIncompleteResponseError(LLMStructuredOutputError):
+    """Raised when structured output generation is incomplete."""
+
+
+class LLMInvalidStructuredOutputError(LLMStructuredOutputError):
+    """Raised when structured output is invalid or violates its schema."""

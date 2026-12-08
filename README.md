@@ -12,17 +12,24 @@ This project addresses that problem by introducing a shared provider abstraction
 
 The goal is to demonstrate fundamental AI engineering practices, including modular architecture, abstraction, configuration management, error handling, testing, and API integration.
 
+
 ## 2. Key Features
 
 - Unified interface for multiple LLM providers.
 - OpenRouter and Groq integration.
 - OpenAI-compatible API client.
 - Environment-based provider selection.
+- Dependency injection for flexible client initialization.
+- Unified chat completion interface.
+- Streaming response support.
+- Structured Output using JSON Schema.
 - Normalized LLM response schema.
-- API error handling.
-- Configurable temperature.
+- Configurable generation temperature.
+- Application-level exception handling.
+- Input and JSON Schema validation.
 - Unit and integration testing.
 - Secure API key management through environment variables.
+
 
 ## 3. Architecture
 
@@ -68,8 +75,10 @@ LLM-Wrapper/
 │   ├── __init__.py
 │   ├── client.py
 │   ├── config.py
+│   ├── exception.py
 │   ├── factory.py
 │   ├── schemas.py
+│   ├── validation.py
 │   └── providers/
 │       ├── __init__.py
 │       ├── base.py
@@ -83,6 +92,7 @@ LLM-Wrapper/
 │   ├── test_factory.py
 │   ├── test_integration.py
 │   └── test_provider.py
+│   └── test_stuctured.py
 ├── .env.example
 ├── .gitignore
 ├── pytest.ini
@@ -155,13 +165,29 @@ Check each provider's current pricing, free-tier availability, and usage limits 
 
 ## 8. Usage
 
-Initialize the unified client:
+### 8.1 Initialize the Client
+
+Initialize the unified LLM client:
 
 ```python
 from app.client import LLMClient
 
 client = LLMClient()
+```
 
+The client automatically loads provider configuration from environment variables.
+
+Always close the client after use to release underlying resources:
+
+```python
+client.close()
+```
+
+### 8.2 Basic Text Generation
+
+Use `generate()` for simple prompt-based text generation.
+
+```python
 try:
     response = client.generate(
         "Explain what Retrieval-Augmented Generation is."
@@ -176,14 +202,131 @@ finally:
     client.close()
 ```
 
-To switch providers, update `LLM_PROVIDER` in `.env`:
+### 8.3 Chat Completion
+
+Use `chat()` to send a sequence of messages with different roles.
+
+```python
+messages = [
+    {
+        "role": "system",
+        "content": "You are a helpful AI engineering assistant."
+    },
+    {
+        "role": "user",
+        "content": "Explain the difference between RAG and fine-tuning."
+    }
+]
+
+try:
+    response = client.chat(messages)
+
+    print("Response:", response.content)
+    print("Provider:", response.provider)
+    print("Model:", response.model)
+
+finally:
+    client.close()
+```
+
+Supported message roles:
+
+- `system`
+- `user`
+- `assistant`
+
+### 8.4 Streaming Responses
+
+Use `stream()` to receive generated text incrementally instead of waiting for the complete response.
+
+```python
+messages = [
+    {
+        "role": "user",
+        "content": "Explain how an LLM generates a response."
+    }
+]
+
+try:
+    for chunk in client.stream(messages):
+        print(chunk, end="", flush=True)
+
+    print()
+
+finally:
+    client.close()
+```
+
+Streaming is useful for applications that need to display generated text progressively.
+
+### 8.5 Structured Output
+
+Use `structured()` when the application requires responses that follow a predefined JSON Schema.
+
+Define the expected output structure:
+
+```python
+user_schema = {
+    "type": "object",
+    "properties": {
+        "name": {
+            "type": "string"
+        },
+        "role": {
+            "type": "string"
+        }
+    },
+    "required": ["name", "role"],
+    "additionalProperties": False
+}
+```
+
+Send the request using the structured output interface:
+
+```python
+messages = [
+    {
+        "role": "user",
+        "content": "Create a fictional AI Engineer profile."
+    }
+]
+
+try:
+    response = client.structured(
+        messages=messages,
+        json_schema=user_schema,
+        schema_name="user_profile"
+    )
+
+    print("Structured Response:", response.content)
+    print("Provider:", response.provider)
+    print("Model:", response.model)
+
+finally:
+    client.close()
+```
+
+The response content is returned as a JSON string through `LLMResponse.content`.
+
+Structured Output validates the generated JSON against the supplied schema. However, JSON Schema compatibility depends on the provider and underlying model.
+
+### 8.6 Switching Providers
+
+The wrapper supports switching between OpenRouter and Groq through environment-based configuration.
+
+Update `LLM_PROVIDER` in `.env`:
 
 ```env
 LLM_PROVIDER=groq
 ```
 
-No application-level code changes are required.
+Or:
 
+```env
+LLM_PROVIDER=openrouter
+```
+
+No application-level code changes are required when switching between supported providers.
 ## 9. Testing
 
 Run unit tests:
@@ -221,33 +364,52 @@ Errors are translated into application-level runtime exceptions while preserving
 
 ## 11. Current Limitations
 
-This project intentionally maintains a small scope.
+This project focuses on a synchronous, OpenAI-compatible
+multi-provider abstraction.
 
-It does not currently implement:
+The following capabilities are not currently implemented:
 
-- Streaming responses
-- Automatic provider fallback
-- Intelligent model routing
-- Load balancing
-- Asynchronous API calls
-- Conversation memory
-- RAG or agent workflows
-- Distributed deployment
+- Automatic provider fallback.
+- Intelligent model routing.
+- Load balancing.
+- Asynchronous API calls.
+- Conversation memory management.
+- RAG and agent orchestration.
+- Distributed deployment.
+- Provider-specific capability discovery.
+- Unified cost estimation across providers.
+
+Structured Output compatibility may vary depending on
+the provider and underlying model. Validating a JSON Schema
+against the Draft 2020-12 specification does not guarantee
+that every provider or model supports the schema.
 
 ## 12. Future Improvements
 
 Potential extensions include:
 
-- Streaming support
-- Structured application-level exceptions
-- Dependency injection
-- Async provider interface
-- Additional LLM providers
-- Request and token usage observability
-- More comprehensive integration testing
+- Token usage and latency observability.
+- Request logging and cost estimation.
+- Retry mechanisms and error recovery.
+- Automatic provider fallback.
+- Intelligent model routing.
+- Asynchronous provider interface.
+- Additional LLM provider integrations.
+- More comprehensive integration testing.
 
 ---
 
-**Project Status:** v1.0 — Initial implementation
+**Project Status:** v1.2 — Advanced LLM Interface
+
+**Completed:**
+- v1.0 — Multi-Provider Foundation
+- v1.1 — Engineering Hardening
+- v1.2 — Chat Messages
+- v1.2 — Streaming
+- v1.2 — Structured Output
+
+**Next:** v1.2 — Generation Parameters
+
+**Long-term Direction:** Production-oriented multi-provider LLM abstraction layer.
 
 **Focus:** Multi-provider abstraction, modular architecture, API integration, and testing.

@@ -278,3 +278,137 @@ def test_llm_client_chat_rejects_invalid_temperature():
         client.chat(messages)
 
     mock_provider.chat.assert_not_called()
+
+
+def test_llm_client_structured():
+
+    test_settings = Settings(
+        provider="openrouter",
+        api_key="test-key",
+        model="test-model",
+        temperature=0.7,
+    )
+
+    messages = [
+        {"role": "user", "content": "Generate a user profile."}
+    ]
+
+    json_schema = {
+        "type": "object",
+        "properties": {
+            "name": {"type": "string"},
+        },
+        "required": ["name"],
+        "additionalProperties": False,
+    }
+
+    expected_response = LLMResponse(
+        content='{"name": "John"}',
+        provider="openrouter",
+        model="test-model",
+    )
+
+    mock_provider = MagicMock()
+    mock_provider.structured.return_value = expected_response
+
+    client = LLMClient(
+        provider=mock_provider,
+        settings=test_settings,
+    )
+
+    response = client.structured(
+        messages=messages,
+        json_schema=json_schema,
+        schema_name="user_profile",
+    )
+
+    mock_provider.structured.assert_called_once_with(
+        messages=messages,
+        json_schema=json_schema,
+        schema_name="user_profile",
+        temperature=0.7,
+    )
+
+    assert response is expected_response
+
+
+def test_llm_client_structured_rejects_invalid_messages():
+
+    test_settings = Settings(
+        provider="openrouter",
+        api_key="test-key",
+        model="test-model",
+        temperature=0.7,
+    )
+
+    mock_provider = MagicMock()
+
+    client = LLMClient(
+        provider=mock_provider,
+        settings=test_settings,
+    )
+
+    with pytest.raises(ValueError):
+        client.structured(
+            messages=[],
+            json_schema={"type": "object"},
+            schema_name="test_schema",
+        )
+
+    mock_provider.structured.assert_not_called()
+
+
+def test_llm_client_structured_rejects_invalid_json_schema():
+
+    test_settings = Settings(
+        provider="openrouter",
+        api_key="test-key",
+        model="test-model",
+        temperature=0.7,
+    )
+
+    mock_provider = MagicMock()
+
+    client = LLMClient(
+        provider=mock_provider,
+        settings=test_settings,
+    )
+
+    with pytest.raises(ValueError):
+        client.structured(
+            messages=[
+                {"role": "user", "content": "Generate JSON."}
+            ],
+            json_schema={"type": "invalid_type"},
+            schema_name="test_schema",
+        )
+
+    mock_provider.structured.assert_not_called()
+
+
+def test_llm_client_structured_rejects_invalid_temperature():
+
+    test_settings = Settings(
+        provider="openrouter",
+        api_key="test-key",
+        model="test-model",
+        temperature=3.0,
+    )
+
+    mock_provider = MagicMock()
+
+    client = LLMClient(
+        provider=mock_provider,
+        settings=test_settings,
+    )
+
+    with pytest.raises(ValueError):
+        client.structured(
+            messages=[
+                {"role": "user", "content": "Generate JSON."}
+            ],
+            json_schema={"type": "object"},
+            schema_name="test_schema",
+        )
+
+    mock_provider.structured.assert_not_called()

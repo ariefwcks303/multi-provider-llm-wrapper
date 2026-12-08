@@ -7,6 +7,8 @@ from app.validation import (
     validate_prompt,
     validate_temperature,
     validate_messages,
+    validate_json_schema,
+    validate_schema_name,
 )
 
 
@@ -46,6 +48,25 @@ class LLMClient:
 
         return self.provider.chat(
             messages=messages,
+            temperature=self.settings.temperature,
+        )
+
+    def structured(
+        self,
+        messages: list[ChatMessage],
+        json_schema: dict,
+        schema_name: str,
+    ) -> LLMResponse:
+
+        validate_messages(messages)
+        validate_temperature(self.settings.temperature)
+        validate_json_schema(json_schema)
+        validate_schema_name(schema_name)
+
+        return self.provider.structured(
+            messages=messages,
+            json_schema=json_schema,
+            schema_name=schema_name,
             temperature=self.settings.temperature,
         )
 

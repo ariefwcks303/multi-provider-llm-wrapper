@@ -5,8 +5,10 @@ from app.validation import validate_messages
 from app.validation import (
     validate_prompt,
     validate_temperature,
+    validate_messages,
+    validate_json_schema,
+    validate_schema_name,
 )
-
 
 @pytest.mark.parametrize(
     "prompt",
@@ -110,3 +112,81 @@ def test_validate_messages_empty_content():
 
     with pytest.raises(ValueError):
         validate_messages(messages)
+
+
+def test_validate_json_schema_accepts_valid_schema():
+    schema = {
+        "type": "object",
+        "properties": {
+            "name": {"type": "string"},
+            "age": {"type": "integer"},
+        },
+        "required": ["name", "age"],
+        "additionalProperties": False,
+    }
+
+    validate_json_schema(schema)
+
+
+def test_validate_json_schema_rejects_non_dictionary():
+    with pytest.raises(
+        ValueError,
+        match="JSON Schema must be a dictionary",
+    ):
+        validate_json_schema("invalid")
+
+
+def test_validate_json_schema_rejects_invalid_schema():
+    schema = {
+        "type": "invalid_type"
+    }
+
+    with pytest.raises(
+        ValueError,
+        match="Invalid JSON Schema",
+    ):
+        validate_json_schema(schema)
+
+
+def test_validate_json_schema_accepts_empty_schema():
+    validate_json_schema({})
+
+
+
+def test_validate_schema_name_accepts_valid_name():
+    validate_schema_name("candidate_profile")
+
+
+def test_validate_schema_name_rejects_empty_name():
+    with pytest.raises(
+        ValueError,
+        match="Schema name must be a non-empty string",
+    ):
+        validate_schema_name("   ")
+
+
+@pytest.mark.parametrize(
+    "schema_name",
+    [
+        None,
+        123,
+        "",
+    ],
+)
+def test_validate_schema_name_rejects_invalid_type(schema_name):
+    with pytest.raises(ValueError):
+        validate_schema_name(schema_name)
+
+
+def test_validate_schema_name_rejects_name_over_64_characters():
+    schema_name = "a" * 65
+
+    with pytest.raises(
+        ValueError,
+        match="Schema name must not exceed 64 characters",
+    ):
+        validate_schema_name(schema_name)
+
+
+def test_validate_schema_name_accepts_64_characters():
+    validate_schema_name("a" * 64)
