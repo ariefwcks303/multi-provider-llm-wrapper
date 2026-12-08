@@ -24,7 +24,7 @@ The goal is to demonstrate fundamental AI engineering practices, including modul
 - Streaming response support.
 - Structured Output using JSON Schema.
 - Normalized LLM response schema.
-- Configurable generation temperature.
+- Per-request generation parameters (temperature, top_p, top_k, max_tokens).
 - Application-level exception handling.
 - Input and JSON Schema validation.
 - Unit and integration testing.
@@ -327,6 +327,61 @@ LLM_PROVIDER=openrouter
 ```
 
 No application-level code changes are required when switching between supported providers.
+
+### 8.7 Generation Parameters
+
+The wrapper supports per-request generation parameters across `generate()`, `chat()`, `structured()`, and `stream()`.
+
+These parameters allow applications to control response generation without changing the global provider configuration.
+
+| Parameter | Description | Validation |
+|---|---|---|
+| `temperature` | Controls sampling randomness and response variation. | 0–2 |
+| `top_p` | Nucleus sampling threshold that controls the cumulative probability mass of candidate tokens. | Greater than 0 and at most 1 |
+| `top_k` | Limits token selection to the top K candidates. | Positive integer |
+| `max_tokens` | Sets the maximum number of tokens generated in the response. | Positive integer |
+
+Example using `generate()`:
+
+```python
+try:
+    response = client.generate(
+        "Explain RAG in simple terms.",
+        temperature=0.3,
+        top_p=0.9,
+        top_k=40,
+        max_tokens=300
+    )
+
+    print(response.content)
+
+finally:
+    client.close()
+```
+
+The same generation parameters can be passed to other supported methods:
+
+```python
+response = client.chat(
+    messages,
+    temperature=0.5,
+    top_p=0.95,
+    max_tokens=500
+)
+```
+
+Generation parameters are optional:
+
+- If `temperature` is omitted, the configured default temperature is used.
+- If `top_p`, `top_k`, or `max_tokens` are omitted, they are not explicitly included in the provider request.
+- Parameters can be configured independently for each request.
+
+**Provider and Model Compatibility**
+
+Generation parameter support may vary across providers and underlying models. In particular, `top_k` is forwarded through the OpenAI-compatible API's `extra_body` mechanism and is not guaranteed to be supported by every provider or model.
+
+The wrapper validates parameter types and values, but successful validation does not guarantee provider-side compatibility.
+
 ## 9. Testing
 
 Run unit tests:
@@ -378,6 +433,8 @@ The following capabilities are not currently implemented:
 - Distributed deployment.
 - Provider-specific capability discovery.
 - Unified cost estimation across providers.
+- Generation parameter support may vary across providers and models.
+- Top-K support is not guaranteed across all OpenAI-compatible endpoints.
 
 Structured Output compatibility may vary depending on
 the provider and underlying model. Validating a JSON Schema
@@ -396,6 +453,8 @@ Potential extensions include:
 - Asynchronous provider interface.
 - Additional LLM provider integrations.
 - More comprehensive integration testing.
+- Provider and model capability discovery.
+- Frontend interface for per-request generation parameter configuration.
 
 ---
 
@@ -407,9 +466,10 @@ Potential extensions include:
 - v1.2 — Chat Messages
 - v1.2 — Streaming
 - v1.2 — Structured Output
+- v1.2 — Generation Parameters
 
-**Next:** v1.2 — Generation Parameters
+**Next:** v1.3 — Observability & Cost Management
 
 **Long-term Direction:** Production-oriented multi-provider LLM abstraction layer.
 
-**Focus:** Multi-provider abstraction, modular architecture, API integration, and testing.
+**Focus:** Multi-provider abstraction, modular architecture, API integration, observability, and production reliability.
