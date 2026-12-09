@@ -587,3 +587,97 @@ def test_provider_stream_forwards_generation_parameters():
 
     finally:
         provider.close()
+
+
+def test_extract_token_usage_with_complete_usage():
+    provider = OpenAICompatibleProvider(
+        api_key="dummy-key",
+        base_url="https://example.com/v1",
+        model="test-model",
+        provider_name="test-provider",
+    )
+
+    usage = Mock(
+        prompt_tokens=100,
+        completion_tokens=50,
+        total_tokens=150,
+    )
+
+    try:
+        result = provider._extract_token_usage(usage)
+
+        assert result == {
+            "prompt_tokens": 100,
+            "completion_tokens": 50,
+            "total_tokens": 150,
+        }
+    finally:
+        provider.close()
+
+
+def test_extract_token_usage_calculates_missing_total():
+    provider = OpenAICompatibleProvider(
+        api_key="dummy-key",
+        base_url="https://example.com/v1",
+        model="test-model",
+        provider_name="test-provider",
+    )
+
+    usage = Mock(
+        prompt_tokens=100,
+        completion_tokens=50,
+        total_tokens=None,
+    )
+
+    try:
+        result = provider._extract_token_usage(usage)
+
+        assert result["total_tokens"] == 150
+    finally:
+        provider.close()
+
+
+def test_extract_token_usage_with_none_usage():
+    provider = OpenAICompatibleProvider(
+        api_key="dummy-key",
+        base_url="https://example.com/v1",
+        model="test-model",
+        provider_name="test-provider",
+    )
+
+    try:
+        result = provider._extract_token_usage(None)
+
+        assert result == {
+            "prompt_tokens": None,
+            "completion_tokens": None,
+            "total_tokens": None,
+        }
+    finally:
+        provider.close()
+
+
+def test_extract_token_usage_with_partial_usage():
+    provider = OpenAICompatibleProvider(
+        api_key="dummy-key",
+        base_url="https://example.com/v1",
+        model="test-model",
+        provider_name="test-provider",
+    )
+
+    usage = Mock(
+        prompt_tokens=100,
+        completion_tokens=None,
+        total_tokens=None,
+    )
+
+    try:
+        result = provider._extract_token_usage(usage)
+
+        assert result == {
+            "prompt_tokens": 100,
+            "completion_tokens": None,
+            "total_tokens": None,
+        }
+    finally:
+        provider.close()

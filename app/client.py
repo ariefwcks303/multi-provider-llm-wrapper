@@ -1,5 +1,8 @@
+import time as time_module
+from collections.abc import Callable
 from typing import Iterator
 
+from app.observability.metrics import MetricsCollector
 from app.config import Settings, load_settings
 from app.factory import create_provider
 from app.providers.base import BaseProvider
@@ -15,6 +18,8 @@ from app.validation import (
     validate_max_tokens,
 )
 
+class StreamInterruptedError(Exception):
+    """Raised when a streaming response is closed before completion."""
 
 class LLMClient:
 
@@ -22,6 +27,7 @@ class LLMClient:
         self,
         provider: BaseProvider | None = None,
         settings: Settings | None = None,
+        metrics_collector: MetricsCollector | None = None,
     ):
         self.settings = (
             settings if settings is not None else load_settings()
@@ -31,6 +37,12 @@ class LLMClient:
             provider
             if provider is not None
             else create_provider(self.settings)
+        )
+
+        self.metrics_collector = (
+            metrics_collector
+            if metrics_collector is not None
+            else MetricsCollector()
         )
 
     def _resolve_generation_parameters(
@@ -65,6 +77,142 @@ class LLMClient:
 
         return resolved_temperature, generation_params
 
+    def _execute_with_metrics(
+        self,
+        *,
+        operation: str,
+        callback: Callable[[], LLMResponse],
+    ) -> LLMResponse:
+
+        start_time = self.metrics_collector.start_timer()
+
+        provider_name = getattr(
+            self.provider, "provider_name", None
+        )
+        model_name = getattr(
+            self.provider, "model", None
+        )
+
+        if not isinstance(provider_name, str):
+            provider_name = self.settings.provider
+
+        if not isinstance(model_name, str):
+            model_name = self.settings.model
+
+        try:
+            response = callback()
+
+        except Exception as error:
+            self.metrics_collector.record(
+                start_time=start_time,
+                provider=provider_name,
+                model=model_name,
+                operation=operation,
+                status="error",
+                error_type=type(error).__name__,
+            )
+            raise
+
+        self.metrics_collector.record(
+            start_time=start_time,
+            provider=provider_name,
+            model=model_name,
+            operation=operation,
+            status="success",
+            prompt_tokens=response.prompt_tokens,
+            completion_tokens=response.completion_tokens,
+            total_tokens=response.total_tokens,
+        )
+        return response
+
+
+    def _stream_with_metrics(
+        self,
+        iterator: Iterator[str],
+    ) -> Iterator[str]:
+
+        start_time = self.metrics_collector.start_timer()
+        first_token_time = None
+
+        provider_name = getattr(
+            self.provider, "provider_name", None
+        )
+        model_name = getattr(
+            self.provider, "model", None
+        )
+
+        if not isinstance(provider_name, str):
+            provider_name = self.settings.provider
+
+        if not isinstance(model_name, str):
+            model_name = self.settings.model
+
+        try:
+            for chunk in iterator:
+
+                if first_token_time is None:
+                    first_token_time = time_module.perf_counter()
+
+                yield chunk
+
+        except GeneratorExit:
+            ttft_ms = (
+                (first_token_time - start_time) * 1000
+                if first_token_time is not None
+                else None
+            )
+
+            self.metrics_collector.record(
+                start_time=start_time,
+                provider=provider_name,
+                model=model_name,
+                operation="stream",
+                status="error",
+                error_type="StreamInterruptedError",
+                ttft_ms=ttft_ms,
+            )
+
+            raise
+
+        except Exception as error:
+            ttft_ms = (
+                (first_token_time - start_time) * 1000
+                if first_token_time is not None
+                else None
+            )
+
+            self.metrics_collector.record(
+                start_time=start_time,
+                provider=provider_name,
+                model=model_name,
+                operation="stream",
+                status="error",
+                error_type=type(error).__name__,
+                ttft_ms=ttft_ms,
+            )
+            raise
+
+        else:
+            ttft_ms = (
+                (first_token_time - start_time) * 1000
+                if first_token_time is not None
+                else None
+            )
+
+            self.metrics_collector.record(
+                start_time=start_time,
+                provider=provider_name,
+                model=model_name,
+                operation="stream",
+                status="success",
+                ttft_ms=ttft_ms,
+        )
+        finally:
+            close = getattr(iterator, "close", None)
+
+            if callable(close):
+                close()
+
     def generate(
         self,
         prompt: str,
@@ -85,10 +233,13 @@ class LLMClient:
             )
         )
 
-        return self.provider.generate(
-            prompt=prompt,
-            temperature=temperature,
-            **generation_params,
+        return self._execute_with_metrics(
+            operation="generate",
+            callback=lambda: self.provider.generate(
+                prompt=prompt,
+                temperature=temperature,
+                **generation_params,
+            ),
         )
 
     def chat(
@@ -111,10 +262,13 @@ class LLMClient:
             )
         )
 
-        return self.provider.chat(
-            messages=messages,
-            temperature=temperature,
-            **generation_params,
+        return self._execute_with_metrics(
+            operation="chat",
+            callback=lambda: self.provider.chat(
+                messages=messages,
+                temperature=temperature,
+                **generation_params,
+            ),
         )
 
     def structured(
@@ -142,12 +296,15 @@ class LLMClient:
             )
         )
 
-        return self.provider.structured(
-            messages=messages,
-            json_schema=json_schema,
-            schema_name=schema_name,
-            temperature=temperature,
-            **generation_params,
+        return self._execute_with_metrics(
+            operation="structured",
+            callback=lambda: self.provider.structured(
+                messages=messages,
+                json_schema=json_schema,
+                schema_name=schema_name,
+                temperature=temperature,
+                **generation_params,
+            ),
         )
 
     def stream(
@@ -171,11 +328,13 @@ class LLMClient:
             )
         )
 
-        return self.provider.stream(
+        iterator = self.provider.stream(
             messages=messages,
             temperature=temperature,
             **generation_params,
         )
+
+        return self._stream_with_metrics(iterator=iterator)
 
     def close(self):
         self.provider.close()

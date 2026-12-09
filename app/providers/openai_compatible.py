@@ -60,6 +60,31 @@ class OpenAICompatibleProvider(BaseProvider):
         self.model = model
         self.provider_name = provider_name
 
+    def _extract_token_usage(self, usage) -> dict:
+        if usage is None:
+            return {
+                "prompt_tokens": None,
+                "completion_tokens": None,
+                "total_tokens": None,
+            }
+
+        prompt_tokens = usage.prompt_tokens
+        completion_tokens = usage.completion_tokens
+        total_tokens = usage.total_tokens
+
+        if (
+            total_tokens is None
+            and prompt_tokens is not None
+            and completion_tokens is not None
+        ):
+            total_tokens = prompt_tokens + completion_tokens
+
+        return {
+            "prompt_tokens": prompt_tokens,
+            "completion_tokens": completion_tokens,
+            "total_tokens": total_tokens,
+        }
+
     def chat(
         self,
         messages: list[ChatMessage],
@@ -117,19 +142,15 @@ class OpenAICompatibleProvider(BaseProvider):
                     f"{self.provider_name} returned empty content"
                 )
 
+            token_usage = self._extract_token_usage(result.usage)
+
             return LLMResponse(
                 content=content,
                 provider=self.provider_name,
                 model=self.model,
-                prompt_tokens=(
-                    result.usage.prompt_tokens if result.usage else None
-                ),
-                completion_tokens=(
-                    result.usage.completion_tokens if result.usage else None
-                ),
-                total_tokens=(
-                    result.usage.total_tokens if result.usage else None
-                ),
+                prompt_tokens=token_usage["prompt_tokens"],
+                completion_tokens=token_usage["completion_tokens"],
+                total_tokens=token_usage["total_tokens"],
             )
 
         except APITimeoutError as error:
@@ -209,13 +230,13 @@ class OpenAICompatibleProvider(BaseProvider):
                 response_params["top_p"] = top_p
 
             if top_k is not None:
-                response_params["extra_body"] = {"top_k": top_k,}
+                response_params["extra_body"] = {"top_k": top_k}
 
             if max_tokens is not None:
                 response_params["max_tokens"] = max_tokens
 
 
-            # 3. Send Sturctured output request
+            # 3. Send Structured output request
             result = self.client.chat.completions.create(**response_params)
 
             # 4. Validate provider response
@@ -226,8 +247,6 @@ class OpenAICompatibleProvider(BaseProvider):
 
             choice = result.choices[0]
             message = choice.message
-
-
 
 
             # 5. Handle model refusal
@@ -278,19 +297,15 @@ class OpenAICompatibleProvider(BaseProvider):
                 ) from error
 
             # 10. Build standardized response
+            token_usage = self._extract_token_usage(result.usage)
+
             return LLMResponse(
                 content=content,
                 provider=self.provider_name,
                 model=self.model,
-                prompt_tokens=(
-                    result.usage.prompt_tokens if result.usage else None
-                ),
-                completion_tokens=(
-                    result.usage.completion_tokens if result.usage else None
-                ),
-                total_tokens=(
-                    result.usage.total_tokens if result.usage else None
-                ),
+                prompt_tokens=token_usage["prompt_tokens"],
+                completion_tokens=token_usage["completion_tokens"],
+                total_tokens=token_usage["total_tokens"],
             )
 
         except APITimeoutError as error:
